@@ -69,3 +69,10 @@ never stored: only a salted SHA-256 (`ip_hash`) for counting unique visitors.
 - **No form builder UI.** Widgets are created through the API. The dashboard is one read-only HTML table.
 - No distributed rate limiter (one API process is enough here; Redis is the upgrade path).
 - No real hosting, CDN or domain. The customer site is a second local origin (`:5500`).
+
+## Changes after this was written
+
+- Added a third, coarser **per-IP bucket** (burst 20, 4/s) checked *before* the widget lookup. Without it a flood
+  with random widget ids would get a fresh per-(IP, widget) bucket each time and hit the database on every request.
+- Host port for the API became configurable (`API_PORT`), after a port clash on the dev machine (see BUILDLOG).
+- Webhook SSRF guard got its own switch (`ALLOW_PRIVATE_WEBHOOKS`) instead of piggy-backing on `DEV_CONTROLS`.

@@ -1,0 +1,56 @@
+name: flyrank-capstone-widget-platform
+title: Embeddable Widget & Lead-Capture Platform
+track: Backend AI Engineering
+stack: Python 3.12, FastAPI, SQLAlchemy 2, Alembic, PostgreSQL 16, Docker Compose
+
+# One command boots everything: Postgres, API (runs migrations + seed on start), worker, Mailpit, customer site.
+run: docker compose up --build -d
+# Seeding already runs on API start (SEED_DEMO=true); this re-runs it (idempotent).
+seed: docker compose exec api python -m scripts.seed
+test: docker compose exec api pytest -q
+# Optional end-to-end probe script against the running stack (bash + curl + python3).
+probes: bash scripts/probes.sh
+
+base_url: http://localhost:8000
+customer_site_url: http://localhost:5500   # second origin that embeds the widget
+mail_ui_url: http://localhost:8025         # Mailpit: notification emails land here
+api_docs_url: http://localhost:8000/docs
+
+demo:
+  tenant_a_api_key: lcp_demo_acme_local_only_key     # local demo only, set in docker-compose defaults
+  tenant_b_api_key: lcp_demo_globex_local_only_key
+  widget_ids: [wdg_demo_signup, wdg_demo_contact, wdg_demo_globex]
+
+endpoints:
+  health: GET /health
+  # Widget management (Authorization: Bearer <key>)
+  create_tenant: POST /v1/tenants
+  list_widgets: GET /v1/widgets
+  create_widget: POST /v1/widgets
+  get_widget: GET /v1/widgets/{id}
+  update_widget: PATCH /v1/widgets/{id}
+  delete_widget: DELETE /v1/widgets/{id}
+  embed_snippet: GET /v1/widgets/{id}/embed
+  # Public delivery (cached, CORS)
+  loader: GET /widget.js?id={id}
+  bundle: GET /static/widget.{hash}.js
+  widget_config: GET /v1/public/widgets/{id}/config
+  # Public submission (CORS, validated, rate limited, spam filtered)
+  submit_preflight: OPTIONS /v1/public/widgets/{id}/submissions
+  submit: POST /v1/public/widgets/{id}/submissions
+  # Dashboard (Authorization: Bearer <key>)
+  dashboard_summary: GET /v1/dashboard/summary?days=30
+  dashboard_submissions: GET /v1/dashboard/submissions
+  dashboard_jobs: GET /v1/dashboard/jobs?status=dead
+  dashboard_page: GET /dashboard
+  # Fault injection for probes 4 and 5 (DEV_CONTROLS=true, private network only)
+  dev_faults: POST /v1/dev/faults   # {"geo_mock_a":"down"} | {"geo_mock_b":"down"} | {"notifier":"fail"}
+  dev_reset_rate_limits: POST /v1/dev/reset-rate-limits
+
+probes:
+  probe_1: POST a valid submission with Origin http://localhost:5500 -> 201, then GET /v1/dashboard/submissions shows it
+  probe_2: malformed JSON -> 400, wrong shape / bad fields -> 422, body > 16 KB -> 413 (all JSON errors)
+  probe_3: 20 rapid POSTs from one IP -> 15x 429 with Retry-After; another IP, or the same IP 1 s later -> 201
+  probe_4: POST /v1/dev/faults {"geo_mock_a":"down"} -> next row geo_provider=mock_b; both down -> stored, geo null
+  probe_5: POST /v1/dev/faults {"notifier":"fail"} -> submission 201 and stored; job ends dead + ALERT in worker log
+  probe_6: POST with "website" (honeypot) filled -> 201 look-alike, nothing stored, widget spam_blocked +1
