@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acme Coffee Roasters (demo customer site)</title>
+<style>
+  body { margin: 0; font: 16px/1.6 Georgia, "Times New Roman", serif; color: #2b2118; background: #faf6f1; }
+  header { background: #3b2416; color: #f5e9dc; padding: 28px 32px; }
+  header h1 { margin: 0; font-size: 28px; }
+  header p { margin: 4px 0 0; opacity: .8; }
+  main { max-width: 860px; margin: 0 auto; padding: 28px 32px 120px; display: grid; grid-template-columns: 1fr 380px; gap: 32px; }
+  @media (max-width: 820px) { main { grid-template-columns: 1fr; } }
+  .note { font: 13px/1.5 ui-monospace, Consolas, monospace; background: #fff; border: 1px dashed #c9b9a6; padding: 12px; border-radius: 6px; }
+  code { word-break: break-all; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Acme Coffee Roasters</h1>
+  <p>A demo "customer website", served from a different origin (localhost:5500) than the widget API (localhost:8000).</p>
+</header>
+<main>
+  <section>
+    <h2>Small-batch beans, roasted weekly</h2>
+    <p>This page knows nothing about the widget platform except the one line below. The signup form on the right
+      and the "Contact us" button in the corner are both injected by that script, configured by the API, and post
+      their submissions cross-origin back to it.</p>
+    <div class="note">
+      <b>Embed snippets used on this page</b><br>
+      <code>&lt;script src="http://localhost:8000/widget.js?id=wdg_demo_signup" async&gt;&lt;/script&gt;</code><br><br>
+      <code>&lt;script src="http://localhost:8000/widget.js?id=wdg_demo_contact" async&gt;&lt;/script&gt;</code>
+    </div>
+    <p>Open the browser dev tools Network tab: you'll see the <code>OPTIONS</code> preflight, then the
+      <code>POST</code> with <code>201</code>, and the bundle served from cache on a reload.</p>
+  </section>
+  <aside>
+    <script src="http://localhost:8000/widget.js?id=wdg_demo_signup" async></script>
+  </aside>
+</main>
+<script src="http://localhost:8000/widget.js?id=wdg_demo_contact" async></script>
+</body>
+</html>
