@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lead-capture dashboard</title>
+<style>
+  body { font: 14px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; color: #1d2433; background: #f5f7fa; }
+  header { background: #0d2b24; color: #e7f6ef; padding: 14px 24px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0 auto 0 0; }
+  input, select, button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid #c5ccd8; }
+  button { background: #1a7a4a; color: #fff; border: 0; cursor: pointer; font-weight: 600; }
+  main { padding: 20px 24px; max-width: 1200px; margin: 0 auto; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .card { background: #fff; border: 1px solid #dde2ea; border-radius: 8px; padding: 12px 14px; }
+  .card b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
+  .card span { color: #5b6680; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; margin-bottom: 18px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  h2 { font-size: 14px; margin: 0 0 8px; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #dde2ea; border-radius: 8px; overflow: hidden; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid #eef0f4; vertical-align: top; }
+  th { background: #f0f3f7; font-size: 12px; color: #4a5570; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .muted { color: #7a849b; }
+  #err { color: #b42318; margin: 0 0 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Lead-capture dashboard</h1>
+  <input id="key" type="password" placeholder="API key (lcp_...)" size="34" autocomplete="off">
+  <select id="days"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="365">365 days</option></select>
+  <button id="load">Load</button>
+</header>
+<main>
+  <p id="err"></p>
+  <div class="cards" id="cards"></div>
+  <div class="grid">
+    <div><h2>Per widget</h2><table id="widgets"></table></div>
+    <div><h2>By country</h2><table id="countries"></table></div>
+    <div><h2>By day</h2><table id="days-t"></table></div>
+  </div>
+  <h2>Latest submissions</h2>
+  <table id="subs"></table>
+</main>
+<script>
+// Same-origin page. Values from the API are written with textContent only, never innerHTML:
+// submissions come from the public internet.
+const $ = (id) => document.getElementById(id);
+$("key").value = sessionStorage.getItem("lcp_key") || "";
+
+function table(el, headers, rows) {
+  el.replaceChildren();
+  const tr = el.insertRow();
+  headers.forEach(h => { const th = document.createElement("th"); th.textContent = h; tr.appendChild(th); });
+  if (!rows.length) { const c = el.insertRow().insertCell(); c.colSpan = headers.length; c.className = "muted"; c.textContent = "No data yet"; }
+  rows.forEach(r => { const row = el.insertRow(); r.forEach(v => { const c = row.insertCell(); c.textContent = v ?? "–"; if (typeof v === "number") c.className = "num"; }); });
+}
+
+async function api(path) {
+  const r = await fetch(path, { headers: { Authorization: "Bearer " + $("key").value.trim() } });
+  const body = await r.json();
+  if (!r.ok) throw new Error(body.error ? body.error.message : r.status);
+  return body;
+}
+
+async function load() {
+  $("err").textContent = "";
+  sessionStorage.setItem("lcp_key", $("key").value.trim());
+  try {
+    const days = $("days").value;
+    const [s, subs] = await Promise.all([api(`/v1/dashboard/summary?days=${days}`), api("/v1/dashboard/submissions?limit=50")]);
+    const spam = s.by_widget.reduce((a, w) => a + w.spam_blocked, 0);
+    const jobs = s.notification_jobs;
+    $("cards").replaceChildren(...[
+      ["Submissions", s.total_submissions], ["Unique visitors", s.unique_visitors], ["Spam blocked", spam],
+      ["Notifications sent", jobs.done || 0], ["Notifications dead", jobs.dead || 0],
+    ].map(([label, n]) => { const d = document.createElement("div"); d.className = "card";
+      const b = document.createElement("b"); b.textContent = n; const sp = document.createElement("span"); sp.textContent = label;
+      d.append(b, sp); return d; }));
+    table($("widgets"), ["Widget", "Type", "Leads", "Spam"], s.by_widget.map(w => [w.title, w.type, w.submissions, w.spam_blocked]));
+    table($("countries"), ["Country", "Leads"], s.by_country.map(c => [c.country, c.count]));
+    table($("days-t"), ["Date", "Leads"], s.by_day.map(d => [d.date, d.count]));
+    table($("subs"), ["When (UTC)", "Widget", "Data", "Location", "Geo provider", "Origin"], subs.items.map(x => [
+      x.created_at.replace("T", " ").slice(0, 19), x.widget_id,
+      Object.entries(x.data).map(([k, v]) => `${k}: ${v}`).join(" · "),
+      [x.city, x.country].filter(Boolean).join(", ") || null, x.geo_provider, x.origin]));
+  } catch (e) { $("err").textContent = "Could not load: " + e.message; }
+}
+$("load").addEventListener("click", load);
+if ($("key").value) load();
+</script>
+</body>
+</html>
